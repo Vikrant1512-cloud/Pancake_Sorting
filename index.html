@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pancake Sort Visualizer — Flip to Sort</title>
+<style>
+  :root{
+    --bg: #0f1724;
+    --panel: #0b1220;
+    --accent: #7c3aed;
+    --muted: #94a3b8;
+    --card: #0b1220;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#071026 0%, #091426 100%);color:#e6eef8;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  .app{
+    max-width:1100px;margin:28px auto;padding:24px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    box-shadow:0 6px 40px rgba(2,6,23,0.8), inset 0 1px 0 rgba(255,255,255,0.02);
+  }
+  header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px;}
+  h1{font-size:20px;margin:0;letter-spacing:0.2px}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));padding:12px;border-radius:10px;display:flex;gap:10px;align-items:center}
+  button{background:var(--accent);border:none;color:white;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+  button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600}
+  input[type=range]{width:160px}
+  .layout{display:flex;gap:16px;margin-top:18px}
+  .left{flex:1;min-height:420px;padding:14px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));}
+  .right{width:320px;min-width:260px;padding:14px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));}
+  .strip-holder{height:420px;display:flex;align-items:flex-end;justify-content:center;padding:12px;gap:8px;position:relative;overflow:hidden}
+  .bars{display:flex;align-items:flex-end;gap:8px;height:100%;width:100%;max-width:100%;}
+  .bar {
+    --w: 36px;
+    width:var(--w);
+    min-width:16px;
+    border-radius:8px 8px 2px 2px;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+    cursor:pointer;position:relative;box-shadow:0 6px 18px rgba(2,6,23,0.6);
+    transform-origin:center bottom;
+    will-change: transform, top, left;
+  }
+  .bar .label{
+    font-size:12px;padding:6px 6px 10px 6px;color:rgba(255,255,255,0.92);font-weight:700;
+    text-shadow:0 1px 0 rgba(0,0,0,0.5)
+  }
+  .bar .cap{
+    height:8px;width:100%;border-radius:6px 6px 0 0;opacity:0.95;
+  }
+  .bar .size{
+    font-size:11px;color:rgba(255,255,255,0.85);padding:6px 0 8px 0;
+  }
+  .info {font-size:13px;color:var(--muted);line-height:1.4}
+  .ops{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .small{font-size:13px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);color:var(--muted)}
+  .legend{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .legend .box{width:12px;height:12px;border-radius:3px}
+  .muted{color:var(--muted)}
+  .controls-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .input-k{width:64px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--muted)}
+  footer{margin-top:16px;color:var(--muted);font-size:13px}
+  /* animation helper */
+  .animating{pointer-events:none;opacity:0.98}
+  /* responsive */
+  @media (max-width:880px){
+    .layout{flex-direction:column}
+    .right{width:100%}
+  }
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Pancake Sort Visualizer">
+    <header>
+      <div>
+        <h1>Pancake Sort Visualizer — Flip to Sort</h1>
+        <div style="font-size:13px;color:var(--muted);margin-top:6px">Click a bar (or choose k) to flip top k sticks. Or press <strong>Auto Sort</strong> to watch the pancake algorithm.</div>
+      </div>
+      <div class="controls">
+        <div class="panel">
+          <label style="font-weight:700;margin-right:8px">Count</label>
+          <input id="countRange" type="range" min="4" max="18" value="9">
+          <span id="countLabel" class="muted" style="min-width:26px;text-align:center">9</span>
+        </div>
+        <button id="randomizeBtn" title="Randomize sticks">Randomize</button>
+        <button id="autoBtn" title="Run pancake sort">Auto Sort</button>
+        <button id="stepBtn" class="secondary" title="Perform next sort step">Step</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="left">
+        <div class="strip-holder" id="stripHolder" aria-live="polite">
+          <div class="bars" id="bars"></div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+          <div class="info"><strong>Top chunk flips only.</strong> Click any bar to flip up to that bar's position. Manual and auto both use same flip operation.</div>
+          <div class="legend">
+            <div class="box" style="background:linear-gradient(90deg,#7c3aed,#06b6d4)"></div><div class="muted">Sticks</div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="right">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="panel" style="flex-direction:column;align-items:stretch">
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="kInput" class="input-k" type="number" min="1" value="3" title="Flip top k sticks">
+              <button id="flipKBtn" class="small">Flip k</button>
+              <button id="clearBtn" class="small">Reset</button>
+            </div>
+            <div class="ops" style="margin-top:6px">
+              <button id="autoSpeedDown" class="small">-</button>
+              <div class="muted" id="speedLabel">Speed: 700ms</div>
+              <button id="autoSpeedUp" class="small">+</button>
+            </div>
+          </div>
+
+          <div class="panel" style="flex-direction:column;gap:8px">
+            <div style="font-weight:700">Status</div>
+            <div id="status" class="muted">Ready</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:6px">Algorithm: find largest unsorted, flip it to top, then flip to its final place.</div>
+          </div>
+
+          <div class="panel" style="flex-direction:column;gap:8px">
+            <div style="font-weight:700">Auto Sort Controls</div>
+            <div class="muted">Auto sort will animate the pancake sorting sequence.</div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="pauseBtn" class="small">Pause</button>
+              <button id="resumeBtn" class="small">Resume</button>
+            </div>
+          </div>
+
+          <div class="panel" style="flex-direction:column;gap:8px">
+            <div style="font-weight:700">How to use</div>
+            <ol style="margin:0 0 0 18px;color:var(--muted);font-size:13px">
+              <li>Click a bar to flip the top chunk up to that bar.</li>
+              <li>Or set k and press <em>Flip k</em>.</li>
+              <li>Press <em>Auto Sort</em> to watch the algorithm.</li>
+            </ol>
+          </div>
+
+        </div>
+      </aside>
+    </div>
+
+    <footer>Built with the pancake sorting method (flip-chunk operation). Enjoy experimenting!</footer>
+  </div>
+
+<script>
+/*
+  Pancake Sort Visualizer
+  - Bars represent sticks (varying heights).
+  - You can flip top k sticks manually or run the automatic algorithm.
+  - FLIP animation technique is used for smooth reorder animations.
+*/
+
+(() => {
+  // ---- Config & State ----
+  const barsEl = document.getElementById('bars');
+  const countRange = document.getElementById('countRange');
+  const countLabel = document.getElementById('countLabel');
+  const randomizeBtn = document.getElementById('randomizeBtn');
+  const autoBtn = document.getElementById('autoBtn');
+  const stepBtn = document.getElementById('stepBtn');
+  const kInput = document.getElementById('kInput');
+  const flipKBtn = document.getElementById('flipKBtn');
+  const statusEl = document.getElementById('status');
+  const clearBtn = document.getElementById('clearBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const speedLabel = document.getElementById('speedLabel');
+  const autoSpeedDown = document.getElementById('autoSpeedDown');
+  const autoSpeedUp = document.getElementById('autoSpeedUp');
+
+  let values = [];          // numeric sizes (1..100)
+  let animating = false;
+  let autoRunning = false;
+  let autoPaused = false;
+  let autoTimer = null;
+  let currentAutoStep = 0;
+  let speed = 700; // ms per flip
+  let lastFixedIndex = values.length - 1; // used for auto sort
+
+  // ---- Helper UI ----
+  function setStatus(text){
+    statusEl.textContent = text;
+  }
+  function setCount(n){
+    countRange.value = n;
+    countLabel.textContent = n;
+  }
+  function setSpeed(ms){
+    speed = ms;
+    speedLabel.textContent = "Speed: " + ms + "ms";
+  }
+
+  // ---- Create & Render Bars ----
+  function createRandomValues(n){
+    // create unique-ish values for clear ordering
+    const arr = [];
+    for(let i=0;i<n;i++){
+      arr.push(Math.round((i+1) * (100/n)));
+    }
+    // shuffle
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function render(){
+    barsEl.innerHTML = '';
+    // set width based on count to keep bars visible
+    const w = Math.max(24, Math.floor((barsEl.clientWidth - (values.length-1)*8) / values.length));
+    values.forEach((v, idx) => {
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.setProperty('--w', w + 'px');
+      bar.dataset.index = idx;
+      bar.dataset.value = v;
+      const height = Math.max(24, Math.round((v/100) * 340)); // scale to container
+      bar.style.height = (height + 36) + 'px'; // cap + label
+      // gradient color influenced by value
+      const hue = Math.round(220 - (v)); // just some visual variety
+      bar.innerHTML = `
+        <div class="cap" style="background:linear-gradient(90deg, rgba(124,58,237,0.95), rgba(6,182,212,0.95));"></div>
+        <div class="label">${v}</div>
+      `;
+      // click to flip up to this index (1-based)
+      bar.addEventListener('click', ()=> {
+        const k = parseInt(bar.dataset.index,10) + 1;
+        manualFlip(k);
+      });
+      barsEl.appendChild(bar);
+    });
+    setStatus('Ready — ' + values.length + ' sticks');
+  }
+
+  // FLIP animation for reordering DOM nodes
+  function animateReorder(oldNodes, newOrderIndices, duration = 500){
+    // oldNodes: array of elements in current order
+    // newOrderIndices: array mapping new position -> index in oldNodes
+    const firstRects = oldNodes.map(n => n.getBoundingClientRect());
+    // Create a copy of nodes in new order and put into DOM (but keep them visually in old positions)
+    const parent = barsEl;
+    const newNodes = newOrderIndices.map(i => oldNodes[i]);
+    // Temporarily apply transforms to freeze visual positions
+    newNodes.forEach((node, i) => {
+      // move node to end or correct place in DOM
+      parent.appendChild(node);
+    });
+    const lastRects = newNodes.map(n => n.getBoundingClientRect());
+
+    // Apply inverse transforms to animate from old -> new layout
+    newNodes.forEach((node, i) => {
+      const dx = firstRects[i].left - lastRects[i].left;
+      const dy = firstRects[i].top - lastRects[i].top;
+      node.style.transition = 'none';
+      node.style.transform = `translate(${dx}px, ${dy}px)`;
+      // force reflow
+      node.getBoundingClientRect();
+      // then animate to identity
+      node.style.transition = `transform ${duration}ms cubic-bezier(.2,.8,.2,1)`;
+      node.style.transform = '';
+    });
+
+    // after animation, cleanup inline styles
+    return new Promise(resolve => {
+      setTimeout(()=>{
+        newNodes.forEach(node => {
+          node.style.transition = '';
+          node.style.transform = '';
+        });
+        resolve();
+      }, duration);
+    });
+  }
+
+  // flip top k sticks in the values array with animation
+  async function flip(k, animate = true){
+    if(k <= 1) return;
+    if(animating) return; // don't double-trigger
+    animating = true;
+    document.querySelector('.app').classList.add('animating');
+    setStatus('Flipping top ' + k + '...');
+    // Prepare DOM nodes (current order)
+    const oldNodes = Array.from(barsEl.children);
+    // compute new values array
+    const prefix = values.slice(0,k).reverse();
+    values = prefix.concat(values.slice(k));
+    // compute new order indices relative to oldNodes: newNodes = oldNodes[newOrderIndices[i]]
+    // find for each new position which old index moved there
+    const newOrderIndices = [];
+    for(let i=0;i<values.length;i++){
+      // match by old dataset.value + a stable id that is not available, so we must rely on matching by element position:
+      // easier: create mapping from old node value+occurrence -> index
+    }
+    // to make mapping robust, tag each node with an internal id before reorder
+    oldNodes.forEach((n, idx) => n.dataset._oldpos = idx);
+
+    // create mapping value+oldpos for old list
+    // Now compute newOrderIndices by finding which old node (by oldpos) corresponds to new position i
+    // For the reversed prefix, mapping is: new position i (0..k-1) corresponds to old index (k-1 - i)
+    // For the tail, new position i (k..end) corresponds to old index i
+    const total = values.length;
+    for(let i=0;i<total;i++){
+      if(i < k){
+        newOrderIndices.push(k - 1 - i);
+      } else {
+        newOrderIndices.push(i);
+      }
+    }
+
+    // animate DOM reorder using FLIP
+    if(animate){
+      await animateReorder(oldNodes, newOrderIndices, speed * 0.9);
+    } else {
+      // immediate reorder
+      const parent = barsEl;
+      newOrderIndices.forEach(i => parent.appendChild(oldNodes[i]));
+    }
+
+    // cleanup
+    oldNodes.forEach(n => delete n.dataset._oldpos);
+    animating = false;
+    document.querySelector('.app').classList.remove('animating');
+
+    // update labels and dataset order in DOM to match values array
+    // (the elements are already moved; update dataset.value and label content)
+    Array.from(barsEl.children).forEach((el, idx) => {
+      el.dataset.index = idx;
+      el.dataset.value = values[idx];
+      const label = el.querySelector('.label');
+      if(label) label.textContent = values[idx];
+    });
+
+    setStatus('Flipped top ' + k);
+    // small delay to ensure UI update completes
+    await new Promise(r => setTimeout(r, 40));
+  }
+
+  // manual flip triggered by click or Flip k button
+  function manualFlip(k){
+    if(k < 1) return;
+    k = Math.min(k, values.length);
+    kInput.value = k;
+    flip(k).catch(err => console.error(err));
+  }
+
+  // ---- Pancake sort algorithm (produces flip sequence) ----
+  // returns array of k values to flip in sequence that will sort ascending
+  function pancakeFlipSequence(arr){
+    // We want ascending (small to big). Classic pancake places largest at end repeatedly.
+    const seq = [];
+    const copy = arr.slice();
+    for(let currSize = copy.length; currSize > 1; currSize--){
+      // find index of max in copy[0..currSize-1]
+      let maxIdx = 0;
+      for(let i=1;i<currSize;i++){
+        if(copy[i] > copy[maxIdx]) maxIdx = i;
+      }
+      if(maxIdx === currSize - 1){
+        // already in place
+        continue;
+      }
+      if(maxIdx !== 0){
+        // flip max to top
+        seq.push(maxIdx + 1);
+        // perform flip in copy
+        copy.splice(0, maxIdx+1, ...copy.slice(0, maxIdx+1).reverse());
+      }
+      // flip top currSize to move max to its place
+      seq.push(currSize);
+      copy.splice(0, currSize, ...copy.slice(0, currSize).reverse());
+    }
+    return seq;
+  }
+
+  // ---- Auto-run pancake sort (animated) ----
+  async function runAutoSort(){
+    if(autoRunning) return;
+    autoRunning = true;
+    autoPaused = false;
+    setStatus('Computing flip sequence...');
+    const seq = pancakeFlipSequence(values);
+    if(seq.length === 0){
+      setStatus('Already sorted!');
+      autoRunning = false;
+      return;
+    }
+    setStatus('Auto run: ' + seq.length + ' flips queued');
+    for(let i=0;i<seq.length;i++){
+      if(!autoRunning) break; // stopped
+      // pause handling
+      while(autoPaused){
+        await new Promise(r => setTimeout(r, 100));
+      }
+      const k = seq[i];
+      setStatus(`Auto flip ${i+1}/${seq.length}: flip top ${k}`);
+      await flip(k, true);
+      // small inter-flip delay
+      await new Promise(r => setTimeout(r, 80));
+    }
+    setStatus('Auto sort finished');
+    autoRunning = false;
+  }
+
+  // ---- Step (one flip of pancake alg) ----
+  function nextStep(){
+    // perform one flip according to pancake algorithm incremental approach:
+    // We'll emulate the algorithm by searching largest in unsorted prefix and performing two flips.
+    if(animating || autoRunning) return;
+    const n = values.length;
+    // find rightmost unsorted index: from end find first that is not in correct place
+    let end = n - 1;
+    while(end > 0 && values[end] >= values[end-1]) end--; // naive check for sorted suffix
+    // For correctness, we'll find the first position from end where it is not the correct largest for that position
+    // Simpler: maintain a pointer of current size based on values sortedness - find currSize as largest prefix to operate on:
+    let currSize = n;
+    // find the largest element index in values[0..currSize-1] that isn't yet placed
+    while(currSize > 1){
+      // find max index in [0..currSize-1]
+      let maxIdx = 0;
+      for(let i=1;i<currSize;i++){
+        if(values[i] > values[maxIdx]) maxIdx = i;
+      }
+      if(maxIdx === currSize-1){
+        currSize--;
+        continue;
+      }
+      // execute the two flips: maybe only one if maxIdx==0
+      if(maxIdx !== 0){
+        flip(maxIdx+1);
+      } else {
+        flip(currSize);
+      }
+      // after flipping, stop: this was "one step"
+      return;
+    }
+    setStatus('Already sorted');
+  }
+
+  // ---- Setup & Controls ----
+  function setupEvents(){
+    countRange.addEventListener('input', e => {
+      const v = parseInt(e.target.value,10);
+      setCount(v);
+    });
+    countRange.addEventListener('change', e => {
+      const v = parseInt(e.target.value,10);
+      initNew(v);
+    });
+    randomizeBtn.addEventListener('click', ()=> initNew(parseInt(countRange.value,10)));
+    flipKBtn.addEventListener('click', ()=> {
+      const k = Math.max(1, Math.min(values.length, parseInt(kInput.value,10) || 1));
+      manualFlip(k);
+    });
+    autoBtn.addEventListener('click', ()=> {
+      if(autoRunning) {
+        setStatus('Auto already running');
+        return;
+      }
+      runAutoSort().catch(err => { console.error(err); autoRunning=false;});
+    });
+    stepBtn.addEventListener('click', ()=> {
+      nextStep();
+    });
+    clearBtn.addEventListener('click', ()=> {
+      initNew(values.length);
+    });
+    pauseBtn.addEventListener('click', ()=> {
+      if(!autoRunning) { setStatus('Auto not running'); return; }
+      autoPaused = true;
+      setStatus('Paused');
+    });
+    resumeBtn.addEventListener('click', ()=> {
+      if(!autoRunning) { setStatus('Auto not running'); return; }
+      autoPaused = false;
+      setStatus('Resumed');
+    });
+    autoSpeedDown.addEventListener('click', ()=> {
+      setSpeed(Math.min(2000, speed + 100));
+    });
+    autoSpeedUp.addEventListener('click', ()=> {
+      setSpeed(Math.max(150, speed - 100));
+    });
+    // keep kInput in range
+    kInput.addEventListener('change', ()=> {
+      let k = parseInt(kInput.value,10) || 1;
+      k = Math.max(1, Math.min(values.length, k));
+      kInput.value = k;
+    });
+    // window resize -> re-render to recompute bar widths
+    window.addEventListener('resize', ()=> {
+      render();
+    });
+  }
+
+  // ---- Initialization ----
+  function initNew(n){
+    const count = Math.max(4, Math.min(18, parseInt(n || 9,10)));
+    setCount(count);
+    values = createRandomValues(count);
+    render();
+    setSpeed(speed);
+  }
+
+  // initial run
+  setupEvents();
+  initNew(parseInt(countRange.value,10) || 9);
+
+  // expose for console debugging (optional)
+  window.pancake = {
+    values,
+    flip: manualFlip,
+    autoSort: runAutoSort,
+    seq: () => pancakeFlipSequence(values)
+  };
+})();
+</script>
+</body>
+</html>
